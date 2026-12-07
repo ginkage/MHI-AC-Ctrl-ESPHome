@@ -46,7 +46,8 @@ public:
 
 private:
     void transfer_room_temperature(float value);
-    float last_room_temperature_ = NAN; 
+    float last_room_temperature_ = NAN;      // last value sent to the unit, offset included
+    float last_raw_room_temperature_ = NAN;  // the same value without the offset
     float temperature_offset_ = 0.0f;
 
     int frame_size_;

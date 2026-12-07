@@ -104,9 +104,12 @@ void MhiPlatform::transfer_room_temperature(float value) {
             ESP_LOGD(TAG, "set room_temp_api: value is NaN, using internal sensor");
             mhi_ac_ctrl_core_.set_troom(0xff); // reset target, use internal sensor
             this->last_room_temperature_ = NAN; // reset last room temperature
+            this->last_raw_room_temperature_ = NAN;
         }
         return;
     }
+
+    this->last_raw_room_temperature_ = value;  // before the offset, so a resend can add the current offset
 
     if (this->temperature_offset_ > 0.0f) {  // if we have a offset value add this before setting troom value
         float orig_value = value;
@@ -142,18 +145,20 @@ void MhiPlatform::set_tsetpoint(float value) {
     
     ESP_LOGD(TAG, "set setpoint: %f", value);
 
-    if (this->room_temp_api_active_ && !isnan(this->last_room_temperature_)) {
-        // send external sensor again if setpoint changed
-        float last_room_temperature_to_send = this->last_room_temperature_;
+    if (this->room_temp_api_active_ && !isnan(this->last_raw_room_temperature_)) {
+        // send external sensor again if setpoint changed (raw value: transfer adds the current offset)
+        float last_room_temperature_to_send = this->last_raw_room_temperature_;
         this->last_room_temperature_ = NAN;
         this->transfer_room_temperature(last_room_temperature_to_send);
         ESP_LOGD(TAG, "resending external troom to value: %f", last_room_temperature_to_send);
     }
 }
 void MhiPlatform::set_offset(float value) {
-    if (value < 0.01f) {
-        // if 0.5 offset is reset add this to the last known room temperature
-        this->last_room_temperature_ -= this->temperature_offset_;
+    if (fabs(value - this->temperature_offset_) > 0.001f) {
+        // The unit still has the room temperature with the old offset. Forget the last sent value, so the
+        // next transfer (the external sensor in loop(), or the resend in set_tsetpoint()) sends it again
+        // with the new offset, even when the room temperature itself has not changed.
+        this->last_room_temperature_ = NAN;
     }
     this->temperature_offset_ = value;
     ESP_LOGD(TAG, "set temperature offset: %f", value);
