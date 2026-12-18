@@ -32,7 +32,23 @@ void MhiClimate::setup() {
 
     this->platform_ = this->parent_;
     this->platform_->add_listener(this);
-    
+
+    // The offset is not stored, so after a reboot it was 0 while the unit still had the setpoint it was given
+    // before (18 for a restored target below 18). update_status() then took that setpoint as a remote change and
+    // the target jumped to 18. Work the offset out again from the restored target, the same way control() does,
+    // so the unit's setpoint is recognised as the echo and the room temperature is sent with the offset again.
+    if (restore.has_value() && this->temperature_offset_enabled_) {
+        const float ac_unit_min_temp = 18.0f; // Hardware minimum for the AC unit
+
+        float setpoint = ceil(this->target_temperature);
+        if (setpoint < ac_unit_min_temp)
+            setpoint = ac_unit_min_temp;
+
+        this->temperature_offset_ = setpoint - this->target_temperature;
+        this->platform_->set_offset(this->temperature_offset_);
+        ESP_LOGD(TAG, "restored target %.1f, set_offset %f", this->target_temperature, this->temperature_offset_);
+    }
+
 }
 
 void MhiClimate::dump_config() {
